@@ -1,12 +1,16 @@
 use std::borrow::Cow;
+use std::sync::LazyLock;
 
-use regex::Captures;
+use regex::{Captures, Regex};
 use syn::{punctuated::Punctuated, token::Comma};
 
 use crate::{
     component::{TypeTree, ValueType},
     Diagnostics,
 };
+
+static PATH_ARG_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\{[a-zA-Z0-9][^{}]*}").expect("path argument regex is valid"));
 
 use super::{
     fn_arg::{self, FnArg, FnArgType},
@@ -117,7 +121,7 @@ fn to_value_argument<'a>(name: Option<Cow<'a, str>>, ty: TypeTree<'a>) -> ValueA
 impl PathResolver for PathOperations {
     fn resolve_path(path: &Option<String>) -> Option<MacroPath> {
         path.as_ref().map(|path| {
-            let regex = regex::Regex::new(r"\{[a-zA-Z0-9][^{}]*}").unwrap();
+            let regex = &*PATH_ARG_REGEX;
 
             let mut args = Vec::<MacroArg>::with_capacity(regex.find_iter(path).count());
             MacroPath {
