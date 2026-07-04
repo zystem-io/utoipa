@@ -1,3 +1,4 @@
+use std::sync::LazyLock;
 use std::{borrow::Cow, str::FromStr};
 
 use proc_macro2::{Ident, TokenStream};
@@ -17,6 +18,9 @@ use super::{
     ArgumentResolver, Arguments, MacroPath, PathOperationResolver, PathOperations, PathResolver,
     ResolvedOperation,
 };
+
+static PATH_ARG_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<[a-zA-Z0-9_][^<>]*>").expect("path argument regex is valid"));
 
 const ANONYMOUS_ARG: &str = "<_>";
 
@@ -285,7 +289,7 @@ fn is_valid_route_type(ident: Option<&Ident>) -> bool {
 impl PathResolver for PathOperations {
     fn resolve_path(path: &Option<String>) -> Option<MacroPath> {
         path.as_ref().map(|whole_path| {
-            let regex = Regex::new(r"<[a-zA-Z0-9_][^<>]*>").unwrap();
+            let regex = &*PATH_ARG_REGEX;
 
             whole_path
                 .split_once('?')

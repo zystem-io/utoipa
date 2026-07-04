@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::sync::LazyLock;
 
 use proc_macro2::{Ident, TokenTree};
 use regex::{Captures, Regex};
@@ -16,6 +17,10 @@ use super::{
     ArgumentIn, ArgumentResolver, Arguments, MacroArg, MacroPath, PathOperationResolver,
     PathOperations, PathResolver, ResolvedOperation, ValueArgument,
 };
+
+static PATH_ARG_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\{[a-zA-Z0-9_][^{}]*}").expect("path argument regex is valid"));
+
 
 impl ArgumentResolver for PathOperations {
     fn resolve_arguments(
@@ -222,7 +227,7 @@ impl Parse for Route {
 impl PathResolver for PathOperations {
     fn resolve_path(path: &Option<String>) -> Option<MacroPath> {
         path.as_ref().map(|path| {
-            let regex = Regex::new(r"\{[a-zA-Z0-9_][^{}]*}").unwrap();
+            let regex = &*PATH_ARG_REGEX;
 
             let mut args = Vec::<MacroArg>::with_capacity(regex.find_iter(path).count());
             MacroPath {
