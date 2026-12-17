@@ -6,6 +6,7 @@
 
 * Add `bigdecimal` and `bigdecimal_float` feature support for `BigDecimal` type (https://github.com/juhaku/utoipa/pull/1487)
 * Add support for `NonZero<T>` and `NonZero*` integer types, with `minimum: 1` for unsigned and `not: {enum: [0]}` for signed ones
+* Add `bounded_integer` feature support for `bounded-integer` crate's `Bounded*` integer types
 * Expand openAPI header fields (https://github.com/juhaku/utoipa/pull/1556)
 * Expand support for validation features in `#[schema(...)]` on new type structs (https://github.com/juhaku/utoipa/pull/1427)
 * Add quote_diagnostics! and quote_diagnostics_spanned! macros (https://github.com/juhaku/utoipa/pull/1553)

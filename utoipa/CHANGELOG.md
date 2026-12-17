@@ -10,6 +10,7 @@ to look into changes introduced to **`utoipa-gen`**.
 * Add `bigdecimal` and `bigdecimal_float` feature support for `BigDecimal` type (https://github.com/juhaku/utoipa/pull/1487)
 * Add `ToSchema` and `PartialSchema` support for `std::num::NonZero*` integers
 * Add `not` keyword support to `Object` schema
+* Add `bounded_integer` feature support for `bounded-integer` crate's `Bounded*` integer types
 * Add support for `title` on `RefBuilder` (https://github.com/juhaku/utoipa/pull/1380)
 * Add support for `default` on `RefBuilder` (https://github.com/juhaku/utoipa/pull/1380)
 

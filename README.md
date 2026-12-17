@@ -88,6 +88,8 @@ and the `ipa` is _api_ reversed. Aaand... `ipa` is also an awesome type of beer 
   By default these types are parsed as `string`. `Timestamp` and `Zoned` will use `date-time` format. `civil::Date` will use
   `date` format. To override default `string` representation users have to use `value_type` attribute
   to override the type. See [docs](https://docs.rs/utoipa/latest/utoipa/derive.ToSchema.html) for more details.
+- **`bounded_integer`**: Add support for [bounded-integer](https://crates.io/crates/bounded-integer) `BoundedU8`, `BoundedI32`, etc.
+  types. They are presented as their underlying integer with `minimum` and `maximum` set to the type's bounds.
 - **`decimal`**: Add support for [rust_decimal](https://crates.io/crates/rust_decimal) `Decimal` type. **By default**
   it is interpreted as `String`. If you wish to change the format you need to override the type.
   See the `value_type` in [component derive docs](https://docs.rs/utoipa/latest/utoipa/derive.ToSchema.html).
