@@ -127,8 +127,9 @@ impl SchemaType<'_> {
     }
 
     pub fn is_integer(&self) -> bool {
+        let name = self.last_segment_to_string();
         matches!(
-            &*self.last_segment_to_string(),
+            non_zero_inner(&name).unwrap_or(&name),
             "i8" | "i16"
                 | "i32"
                 | "i64"
@@ -143,11 +144,22 @@ impl SchemaType<'_> {
         )
     }
 
-    pub fn is_unsigned_integer(&self) -> bool {
-        matches!(
-            &*self.last_segment_to_string(),
-            "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
-        )
+    /// Implicit minimum of unsigned integers: `0`, or `1` for their `NonZero*` counterparts.
+    pub fn unsigned_minimum(&self) -> Option<f64> {
+        fn is_unsigned(name: &str) -> bool {
+            matches!(name, "u8" | "u16" | "u32" | "u64" | "u128" | "usize")
+        }
+        let name = self.last_segment_to_string();
+        match non_zero_inner(&name) {
+            Some(inner) => is_unsigned(inner).then_some(1.0),
+            None => is_unsigned(&name).then_some(0.0),
+        }
+    }
+
+    /// `NonZeroI*` types, which can only be described as `not: {enum: [0]}`.
+    pub fn is_signed_non_zero(&self) -> bool {
+        non_zero_inner(&self.last_segment_to_string())
+            .is_some_and(|inner| inner.starts_with('i'))
     }
 
     pub fn is_number(&self) -> bool {
@@ -167,9 +179,40 @@ impl SchemaType<'_> {
     }
 }
 
+/// `std::num` `NonZero*` aliases paired with their integer primitive.
+const NON_ZERO_INTEGERS: [(&str, &str); 12] = [
+    ("NonZeroI8", "i8"),
+    ("NonZeroI16", "i16"),
+    ("NonZeroI32", "i32"),
+    ("NonZeroI64", "i64"),
+    ("NonZeroI128", "i128"),
+    ("NonZeroIsize", "isize"),
+    ("NonZeroU8", "u8"),
+    ("NonZeroU16", "u16"),
+    ("NonZeroU32", "u32"),
+    ("NonZeroU64", "u64"),
+    ("NonZeroU128", "u128"),
+    ("NonZeroUsize", "usize"),
+];
+
+/// Integer primitive behind a `NonZero*` alias, e.g. `NonZeroU32` -> `u32`.
+fn non_zero_inner(name: &str) -> Option<&'static str> {
+    NON_ZERO_INTEGERS
+        .iter()
+        .find_map(|(alias, inner)| (*alias == name).then_some(*inner))
+}
+
+/// `NonZero*` alias of an integer primitive, e.g. `u32` -> `NonZeroU32`.
+pub fn non_zero_alias(inner: &str) -> Option<&'static str> {
+    NON_ZERO_INTEGERS
+        .iter()
+        .find_map(|(alias, primitive)| (*primitive == inner).then_some(*alias))
+}
+
 #[inline]
 fn is_primitive(name: &str) -> bool {
-    matches!(
+    non_zero_inner(name).is_some()
+        || matches!(
         name,
         "String"
             | "str"
@@ -216,6 +259,7 @@ impl ToTokensDiagnostics for SchemaType<'_> {
             )
         })?;
         let name = &*last_segment.ident.to_string();
+        let name = non_zero_inner(name).unwrap_or(name);
 
         fn schema_type_tokens(
             tokens: &mut TokenStream,
@@ -364,6 +408,7 @@ impl KnownFormat {
             )
         })?;
         let name = &*last_segment.ident.to_string();
+        let name = non_zero_inner(name).unwrap_or(name);
 
         let variant = match name {
             #[cfg(feature = "non_strict_integers")]
@@ -690,6 +735,7 @@ impl PrimitiveType {
 
             "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8" | "u16" | "u32" | "u64"
             | "u128" | "usize" => syn::parse_quote!(#path),
+            _ if non_zero_inner(name).is_some() => syn::parse_quote!(#path),
             "f32" | "f64" => syn::parse_quote!(#path),
 
             #[cfg(feature = "chrono")]

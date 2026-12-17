@@ -3651,3 +3651,40 @@ fn derive_inline_option_ref_with_nullable_false_and_default() {
 
     assert_json_snapshot!(schema);
 }
+
+#[test]
+fn derive_struct_with_non_zero_integers() {
+    use std::num::{NonZero, NonZeroI32, NonZeroI8, NonZeroU32, NonZeroUsize};
+
+    let value = api_doc! {
+        struct NonZeros {
+            unsigned: NonZeroU32,
+            signed: NonZeroI8,
+            generic: NonZero<u64>,
+            qualified: std::num::NonZero<i32>,
+            optional: Option<NonZero<u16>>,
+            optional_signed: Option<NonZeroI32>,
+            list: Vec<NonZeroUsize>,
+            #[schema(minimum = 5)]
+            explicit_minimum: NonZeroU32,
+        }
+    };
+
+    assert_eq!(
+        value,
+        serde_json::json!({
+            "type": "object",
+            "properties": {
+                "unsigned": {"type": "integer", "format": "int32", "minimum": 1},
+                "signed": {"type": "integer", "format": "int32", "not": {"enum": [0]}},
+                "generic": {"type": "integer", "format": "int64", "minimum": 1},
+                "qualified": {"type": "integer", "format": "int32", "not": {"enum": [0]}},
+                "optional": {"type": ["integer", "null"], "format": "int32", "minimum": 1},
+                "optional_signed": {"type": ["integer", "null"], "format": "int32", "not": {"enum": [0]}},
+                "list": {"type": "array", "items": {"type": "integer", "minimum": 1}},
+                "explicit_minimum": {"type": "integer", "format": "int32", "minimum": 5},
+            },
+            "required": ["unsigned", "signed", "generic", "qualified", "list", "explicit_minimum"],
+        })
+    );
+}
