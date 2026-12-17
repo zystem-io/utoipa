@@ -52,6 +52,7 @@ bigdecimal = { version = "0.4", default-features = false }
 chrono = { version = "0.4", features = ["serde"] }
 time = { workspace = true, features = ["serde-human-readable"] }
 jiff = { version = "0.2", features = ["serde"] }
+bounded-integer = "0.6"
 serde_with = "3.14"
 insta = { version = "1.47", features = ["json"] }
 
@@ -73,6 +74,7 @@ url = ["dep:url"]
 axum_extras = ["regex", "syn/extra-traits"]
 time = []
 jiff_0_2 = []
+bounded_integer = []
 smallvec = []
 repr = []
 indexmap = []

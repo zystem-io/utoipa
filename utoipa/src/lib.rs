@@ -97,6 +97,8 @@
 //! * **`bigdecimal_float`** Add support for [bigdecimal](https://crates.io/crates/bigdecimal) `BigDecimal` type. **By default**
 //!   it is interpreted as `Number`. This feature is mutually exclusive with **bigdecimal** and allows changing the default type
 //!   used in your documentation for `BigDecimal`.
+//! * **`bounded_integer`** Add support for [bounded-integer](https://crates.io/crates/bounded-integer) `BoundedU8`, `BoundedI32`, etc.
+//!   types. They are presented as their underlying integer with `minimum` and `maximum` set to the type's bounds.
 //! * **`uuid`** Add support for [uuid](https://github.com/uuid-rs/uuid). `Uuid` type will be presented as `String` with
 //!   format `uuid` in OpenAPI spec.
 //! * **`ulid`** Add support for [ulid](https://github.com/dylanhart/ulid-rs). `Ulid` type will be presented as `String` with
@@ -1371,6 +1373,32 @@ pub mod __dev {
         NonZeroU8, NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU128, NonZeroUsize
     );
 
+    #[cfg(feature = "bounded_integer")]
+    macro_rules! impl_bounded_integer_schema {
+        ( $( $ty:ident: $inner:ident ),* ) => {
+            $(
+            impl<const MIN: $inner, const MAX: $inner> ComposeSchema for bounded_integer::$ty<MIN, MAX> {
+                fn compose(_: Vec<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>>) -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+                    schema!( bounded_integer::$ty<MIN, MAX> ).into()
+                }
+            }
+
+            impl<const MIN: $inner, const MAX: $inner> crate::ToSchema for bounded_integer::$ty<MIN, MAX> {
+                // bounds keep e.g. `Foo<BoundedU8<1, 5>>` and `Foo<BoundedU8<1, 10>>` apart
+                fn name() -> std::borrow::Cow<'static, str> {
+                    std::borrow::Cow::Owned(format!(concat!(stringify!($ty), "_{}_{}"), MIN, MAX))
+                }
+            }
+            )*
+        };
+    }
+
+    #[cfg(feature = "bounded_integer")]
+    impl_bounded_integer_schema!(
+        BoundedI8: i8, BoundedI16: i16, BoundedI32: i32, BoundedI64: i64, BoundedI128: i128, BoundedIsize: isize,
+        BoundedU8: u8, BoundedU16: u16, BoundedU32: u32, BoundedU64: u64, BoundedU128: u128, BoundedUsize: usize
+    );
+
     fn schema_or_compose<T: ComposeSchema>(
         schemas: Vec<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>>,
         index: usize,
@@ -1653,6 +1681,27 @@ mod tests {
         assert_compact_json_snapshot!(u64::schema(), @r#"{"type": "integer", "format": "uint64", "minimum": 0}"#);
         assert_compact_json_snapshot!(NonZeroI8::schema(), @r#"{"type": "integer", "format": "int8", "not": {"enum": [0]}}"#);
         assert_compact_json_snapshot!(NonZeroU8::schema(), @r#"{"type": "integer", "format": "uint8", "minimum": 1}"#);
+    }
+
+    #[cfg(feature = "bounded_integer")]
+    #[test]
+    fn test_bounded_integer_schema() {
+        use bounded_integer::{BoundedI32, BoundedI64, BoundedU128};
+
+        assert_eq!(
+            serde_json::to_value(BoundedI32::<-5, 5>::schema()).unwrap(),
+            json!({"type": "integer", "format": "int32", "minimum": -5, "maximum": 5})
+        );
+        assert_eq!(
+            serde_json::to_value(BoundedI64::<1, 10>::schema()).unwrap(),
+            json!({"type": "integer", "format": "int64", "minimum": 1, "maximum": 10})
+        );
+        // u128 bounds beyond u64 cannot be represented and are omitted
+        assert_eq!(
+            serde_json::to_value(BoundedU128::<0, { u128::MAX }>::schema()).unwrap(),
+            json!({"type": "integer", "minimum": 0})
+        );
+        assert_eq!(BoundedI32::<-5, 5>::name(), "BoundedI32_-5_5");
     }
 
     #[test]

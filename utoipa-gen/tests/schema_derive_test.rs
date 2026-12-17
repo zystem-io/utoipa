@@ -3799,3 +3799,59 @@ fn derive_struct_with_non_zero_integers() {
         })
     );
 }
+
+#[cfg(feature = "bounded_integer")]
+#[test]
+fn derive_struct_with_bounded_integers() {
+    use bounded_integer::{BoundedI128, BoundedI8, BoundedU32, BoundedU8};
+    const MAX: u32 = 100;
+
+    #[derive(ToSchema)]
+    #[allow(unused)]
+    struct Wrapper<T> {
+        t: T,
+    }
+
+    #[derive(ToSchema)]
+    #[allow(unused)]
+    struct Bounded {
+        unsigned: BoundedU32<1, MAX>,
+        signed: BoundedI8<-5, 5>,
+        optional: Option<BoundedU32<0, 10>>,
+        wide: BoundedI128<-10, 0x1_0000_0000_0000_0000>,
+        #[schema(maximum = 50)]
+        explicit_maximum: BoundedU32<1, MAX>,
+        wrapped: Wrapper<BoundedU8<1, 5>>,
+    }
+
+    #[derive(OpenApi)]
+    #[openapi(components(schemas(Bounded)))]
+    struct ApiDoc;
+
+    let schemas = serde_json::to_value(ApiDoc::openapi().components.unwrap().schemas).unwrap();
+
+    assert_eq!(
+        schemas,
+        serde_json::json!({
+            "Bounded": {
+                "type": "object",
+                "properties": {
+                    "unsigned": {"type": "integer", "format": "int32", "minimum": 1, "maximum": 100},
+                    "signed": {"type": "integer", "format": "int32", "minimum": -5, "maximum": 5},
+                    "optional": {"type": ["integer", "null"], "format": "int32", "minimum": 0, "maximum": 10},
+                    "wide": {"type": "integer", "minimum": -10},
+                    "explicit_maximum": {"type": "integer", "format": "int32", "minimum": 1, "maximum": 50},
+                    "wrapped": {"$ref": "#/components/schemas/Wrapper_BoundedU8_1_5"},
+                },
+                "required": ["unsigned", "signed", "wide", "explicit_maximum", "wrapped"],
+            },
+            "Wrapper_BoundedU8_1_5": {
+                "type": "object",
+                "properties": {
+                    "t": {"type": "integer", "format": "int32", "minimum": 1, "maximum": 5},
+                },
+                "required": ["t"],
+            },
+        })
+    );
+}

@@ -361,6 +361,14 @@ impl TypeTree<'_> {
         };
 
         let mut generic_schema_type = Self::convert(path, last_segment);
+        // generic arguments of `BoundedU8<1, MAX>` are its const bounds, not schemas
+        let schema_type = SchemaType {
+            path: Cow::Borrowed(path),
+            nullable: false,
+        };
+        if schema_type.bounded_inner().is_some() {
+            return Ok(generic_schema_type);
+        }
 
         let mut generic_types = match &last_segment.arguments {
             PathArguments::AngleBracketed(angle_bracketed_args) => {
@@ -1167,6 +1175,20 @@ impl ComponentSchema {
                 if format.is_known_format() {
                     tokens.extend(quote! {
                         .format(Some(#format))
+                    })
+                }
+                if let Some(inner) = schema_type.bounded_inner() {
+                    // `utoipa::Number` cannot hold 128 bit values, so out of range bounds are omitted
+                    let bound = |bound: TokenStream| match inner {
+                        "i128" => quote! { i64::try_from(#bound).ok() },
+                        "u128" => quote! { u64::try_from(#bound).ok() },
+                        _ => quote! { Some(#bound) },
+                    };
+                    let minimum = bound(quote! { <#type_path>::MIN_VALUE });
+                    let maximum = bound(quote! { <#type_path>::MAX_VALUE });
+                    tokens.extend(quote! {
+                        .minimum(#minimum)
+                        .maximum(#maximum)
                     })
                 }
                 if schema_type.is_signed_non_zero() {

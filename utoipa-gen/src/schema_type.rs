@@ -129,7 +129,7 @@ impl SchemaType<'_> {
     pub fn is_integer(&self) -> bool {
         let name = self.last_segment_to_string();
         matches!(
-            non_zero_inner(&name).unwrap_or(&name),
+            integer_inner(&name).unwrap_or(&name),
             "i8" | "i16"
                 | "i32"
                 | "i64"
@@ -162,6 +162,11 @@ impl SchemaType<'_> {
             .is_some_and(|inner| inner.starts_with('i'))
     }
 
+    /// Integer primitive behind a `bounded_integer` `Bounded*` type, e.g. `BoundedU8` -> `u8`.
+    pub fn bounded_inner(&self) -> Option<&'static str> {
+        bounded_inner(&self.last_segment_to_string())
+    }
+
     pub fn is_number(&self) -> bool {
         match &*self.last_segment_to_string() {
             "f32" | "f64" => true,
@@ -179,39 +184,54 @@ impl SchemaType<'_> {
     }
 }
 
-/// `std::num` `NonZero*` aliases paired with their integer primitive.
-const NON_ZERO_INTEGERS: [(&str, &str); 12] = [
-    ("NonZeroI8", "i8"),
-    ("NonZeroI16", "i16"),
-    ("NonZeroI32", "i32"),
-    ("NonZeroI64", "i64"),
-    ("NonZeroI128", "i128"),
-    ("NonZeroIsize", "isize"),
-    ("NonZeroU8", "u8"),
-    ("NonZeroU16", "u16"),
-    ("NonZeroU32", "u32"),
-    ("NonZeroU64", "u64"),
-    ("NonZeroU128", "u128"),
-    ("NonZeroUsize", "usize"),
+/// Integer primitives paired with their `std::num` `NonZero*` alias and `bounded_integer` type.
+const INTEGER_WRAPPERS: [(&str, &str, &str); 12] = [
+    ("i8", "NonZeroI8", "BoundedI8"),
+    ("i16", "NonZeroI16", "BoundedI16"),
+    ("i32", "NonZeroI32", "BoundedI32"),
+    ("i64", "NonZeroI64", "BoundedI64"),
+    ("i128", "NonZeroI128", "BoundedI128"),
+    ("isize", "NonZeroIsize", "BoundedIsize"),
+    ("u8", "NonZeroU8", "BoundedU8"),
+    ("u16", "NonZeroU16", "BoundedU16"),
+    ("u32", "NonZeroU32", "BoundedU32"),
+    ("u64", "NonZeroU64", "BoundedU64"),
+    ("u128", "NonZeroU128", "BoundedU128"),
+    ("usize", "NonZeroUsize", "BoundedUsize"),
 ];
 
 /// Integer primitive behind a `NonZero*` alias, e.g. `NonZeroU32` -> `u32`.
 fn non_zero_inner(name: &str) -> Option<&'static str> {
-    NON_ZERO_INTEGERS
+    INTEGER_WRAPPERS
         .iter()
-        .find_map(|(alias, inner)| (*alias == name).then_some(*inner))
+        .find_map(|(inner, non_zero, _)| (*non_zero == name).then_some(*inner))
 }
 
 /// `NonZero*` alias of an integer primitive, e.g. `u32` -> `NonZeroU32`.
 pub fn non_zero_alias(inner: &str) -> Option<&'static str> {
-    NON_ZERO_INTEGERS
+    INTEGER_WRAPPERS
         .iter()
-        .find_map(|(alias, primitive)| (*primitive == inner).then_some(*alias))
+        .find_map(|(primitive, non_zero, _)| (*primitive == inner).then_some(*non_zero))
+}
+
+/// Integer primitive behind a `bounded_integer` `Bounded*` type, e.g. `BoundedU8` -> `u8`.
+fn bounded_inner(name: &str) -> Option<&'static str> {
+    if !cfg!(feature = "bounded_integer") {
+        return None;
+    }
+    INTEGER_WRAPPERS
+        .iter()
+        .find_map(|(inner, _, bounded)| (*bounded == name).then_some(*inner))
+}
+
+/// Integer primitive behind any integer wrapper type.
+fn integer_inner(name: &str) -> Option<&'static str> {
+    non_zero_inner(name).or_else(|| bounded_inner(name))
 }
 
 #[inline]
 fn is_primitive(name: &str) -> bool {
-    non_zero_inner(name).is_some()
+    integer_inner(name).is_some()
         || matches!(
         name,
         "String"
@@ -259,7 +279,7 @@ impl ToTokensDiagnostics for SchemaType<'_> {
             )
         })?;
         let name = &*last_segment.ident.to_string();
-        let name = non_zero_inner(name).unwrap_or(name);
+        let name = integer_inner(name).unwrap_or(name);
 
         fn schema_type_tokens(
             tokens: &mut TokenStream,
@@ -408,7 +428,7 @@ impl KnownFormat {
             )
         })?;
         let name = &*last_segment.ident.to_string();
-        let name = non_zero_inner(name).unwrap_or(name);
+        let name = integer_inner(name).unwrap_or(name);
 
         let variant = match name {
             #[cfg(feature = "non_strict_integers")]
@@ -735,7 +755,7 @@ impl PrimitiveType {
 
             "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8" | "u16" | "u32" | "u64"
             | "u128" | "usize" => syn::parse_quote!(#path),
-            _ if non_zero_inner(name).is_some() => syn::parse_quote!(#path),
+            _ if integer_inner(name).is_some() => syn::parse_quote!(#path),
             "f32" | "f64" => syn::parse_quote!(#path),
 
             #[cfg(feature = "chrono")]
