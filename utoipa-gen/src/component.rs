@@ -313,7 +313,16 @@ impl TypeTree<'_> {
                     .last()
                     .expect("at least one segment within path in TypeTree::convert_types");
 
-                if last_segment.arguments.is_empty() {
+                if let Some(alias) = Self::non_zero_alias(last_segment) {
+                    // `NonZero<u32>` is the `NonZeroU32` primitive
+                    Ok(TypeTree {
+                        path: Some(Cow::Owned(syn::parse_quote!(::core::num::#alias))),
+                        span: Some(path.span()),
+                        value_type: ValueType::Primitive,
+                        generic_type: None,
+                        children: None,
+                    })
+                } else if last_segment.arguments.is_empty() {
                     Ok(Self::convert(path, last_segment))
                 } else {
                     Self::resolve_schema_type(path, last_segment)
@@ -321,6 +330,22 @@ impl TypeTree<'_> {
             })
             .collect::<Result<Vec<TypeTree<'_>>, Diagnostics>>()
             .map(IntoIterator::into_iter)
+    }
+
+    /// `NonZeroU32` for a `NonZero<u32>` segment.
+    fn non_zero_alias(segment: &PathSegment) -> Option<Ident> {
+        if segment.ident != "NonZero" {
+            return None;
+        }
+        let PathArguments::AngleBracketed(args) = &segment.arguments else {
+            return None;
+        };
+        let Some(GenericArgument::Type(Type::Path(inner))) = args.args.first() else {
+            return None;
+        };
+        let inner = inner.path.get_ident()?.to_string();
+        crate::schema_type::non_zero_alias(&inner)
+            .map(|alias| Ident::new(alias, segment.ident.span()))
     }
 
     // Only when type is a generic type we get to this function.
@@ -1123,14 +1148,14 @@ impl ComponentSchema {
                     path: Cow::Borrowed(type_path),
                     nullable,
                 };
-                if schema_type.is_unsigned_integer() {
+                if let Some(minimum) = schema_type.unsigned_minimum() {
                     // add default minimum feature only when there is no explicit minimum
                     // provided
                     if !features
                         .iter()
                         .any(|feature| matches!(&feature, Feature::Minimum(_)))
                     {
-                        features.push(Minimum::new(0f64, type_path.span()).into());
+                        features.push(Minimum::new(minimum, type_path.span()).into());
                     }
                 }
 
@@ -1142,6 +1167,15 @@ impl ComponentSchema {
                 if format.is_known_format() {
                     tokens.extend(quote! {
                         .format(Some(#format))
+                    })
+                }
+                if schema_type.is_signed_non_zero() {
+                    tokens.extend(quote! {
+                        .not(Some(
+                            utoipa::openapi::ObjectBuilder::new()
+                                .schema_type(utoipa::openapi::schema::SchemaType::AnyValue)
+                                .enum_values(Some([0]))
+                        ))
                     })
                 }
 

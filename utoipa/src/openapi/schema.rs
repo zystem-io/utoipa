@@ -1258,6 +1258,11 @@ builder! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub property_names: Option<Box<Schema>>,
 
+        /// [`Schema`] the value must _not_ be valid against. See more details
+        /// <https://json-schema.org/draft/2020-12/draft-bhutton-json-schema-01#name-not>
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub not: Option<Box<Schema>>,
+
         /// Changes the [`Object`] deprecated status.
         #[serde(skip_serializing_if = "Option::is_none")]
         pub deprecated: Option<Deprecated>,
@@ -1442,6 +1447,12 @@ impl ObjectBuilder {
     /// details <https://json-schema.org/draft/2020-12/draft-bhutton-json-schema-01#name-propertynames>
     pub fn property_names<S: Into<Schema>>(mut self, property_name: Option<S>) -> Self {
         set_value!(self property_names property_name.map(|property_name| Box::new(property_name.into())))
+    }
+
+    /// Add or change [`Schema`] the value must _not_ be valid against. E.g. a non zero integer
+    /// can be expressed with `.not(Some(ObjectBuilder::new().schema_type(SchemaType::AnyValue).enum_values(Some([0]))))`.
+    pub fn not<S: Into<Schema>>(mut self, not: Option<S>) -> Self {
+        set_value!(self not not.map(|not| Box::new(not.into())))
     }
 
     /// Add field to the required fields of [`Object`].
